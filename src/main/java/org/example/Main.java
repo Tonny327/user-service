@@ -4,6 +4,7 @@ import org.example.dao.DaoException;
 import org.example.dao.UserDao;
 import org.example.dao.UserDaoImpl;
 import org.example.model.User;
+import org.example.service.UserService;
 import org.example.util.HibernateUtil;
 
 import java.util.List;
@@ -12,7 +13,7 @@ import java.util.Scanner;
 
 public class Main {
     private static final Scanner scanner = new Scanner(System.in);
-    private static final UserDao userDao = new UserDaoImpl();
+    private static final UserService userService = new UserService( new UserDaoImpl());
 
     public static void main(String[] args) {
         try {
@@ -63,27 +64,26 @@ public class Main {
         System.out.print("Age: ");
         Integer age = Integer.parseInt(scanner.nextLine().trim());
 
-        User user = new User(name, email, age);
-        User saved = userDao.save(user);
+        User saved = userService.createUser(name, email, age);
         System.out.println("Saved: " + saved);
     }
 
     private static void listUsers() {
-        List<User> users = userDao.findAll();
+        List<User> users = userService.getAllUsers();
         users.forEach(System.out::println);
     }
 
     private static void getUserById() {
         System.out.print("Id: ");
         Long id = Long.parseLong(scanner.nextLine().trim());
-        Optional<User> opt = userDao.findById(id);
+        Optional<User> opt = userService.getUser(id);
         opt.ifPresentOrElse(System.out::println, () -> System.out.println("User not found"));
     }
 
     private static void updateUser() {
         System.out.print("Id: ");
         Long id = Long.parseLong(scanner.nextLine().trim());
-        Optional<User> opt = userDao.findById(id);
+        Optional<User> opt = userService.getUser(id);
         if (opt.isEmpty()) {
             System.out.println("User not found");
             return;
@@ -102,14 +102,14 @@ public class Main {
         String ageStr = scanner.nextLine().trim();
         if (!ageStr.isEmpty()) user.setAge(Integer.parseInt(ageStr));
 
-        User updated = userDao.update(user);
+        User updated = userService.updateUser(user);
         System.out.println("Updated: " + updated);
     }
 
     private static void deleteUser() {
         System.out.print("Id: ");
         Long id = Long.parseLong(scanner.nextLine().trim());
-        boolean deleted = userDao.delete(id);
+        boolean deleted = userService.deleteUser(id);
         System.out.println(deleted ? "Deleted" : "Not found");
     }
 }

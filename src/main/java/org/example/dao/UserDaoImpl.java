@@ -30,7 +30,6 @@ public class UserDaoImpl implements UserDao {
         try (Session session = HibernateUtil.getSessionFactory().openSession()) {
             tx = session.beginTransaction();
             session.persist(user);
-            session.persist(user);
             session.flush();      // всё точно сохранено в БД
             session.refresh(user); // подтягиваем значения, сгенерированные БД (в т.ч. createdAt)
             tx.commit();
