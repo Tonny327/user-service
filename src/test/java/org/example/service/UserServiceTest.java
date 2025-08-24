@@ -1,7 +1,10 @@
 package org.example.service;
 
-import org.example.dao.UserDao;
+import org.example.dto.CreateUserRequest;
+import org.example.dto.UpdateUserRequest;
+import org.example.dto.UserDto;
 import org.example.model.User;
+import org.example.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -9,10 +12,13 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -20,92 +26,219 @@ import static org.mockito.Mockito.*;
 class UserServiceTest {
 
     @Mock
-    private UserDao userDao;
+    private UserRepository userRepository;
 
     @InjectMocks
     private UserService userService;
 
-    private User sampleUser;
+    private User testUser;
+    private CreateUserRequest createRequest;
+    private UpdateUserRequest updateRequest;
 
     @BeforeEach
     void setUp() {
-        sampleUser = new User("Alice", "alice@example.com", 25);
-        sampleUser.setId(1L);
+        testUser = new User();
+        testUser.setId(1L);
+        testUser.setName("John Doe");
+        testUser.setEmail("john@example.com");
+        testUser.setAge(25);
+        testUser.setCreatedAt(LocalDateTime.now());
+
+        createRequest = new CreateUserRequest();
+        createRequest.setName("John Doe");
+        createRequest.setEmail("john@example.com");
+        createRequest.setAge(25);
+
+        updateRequest = new UpdateUserRequest();
+        updateRequest.setName("Jane Doe");
+        updateRequest.setEmail("jane@example.com");
+        updateRequest.setAge(30);
     }
 
     @Test
-    void createUser_savesUserAndReturnsIt() {
-        when(userDao.save(any(User.class))).thenReturn(sampleUser);
+    void createUser_Success() {
+        // Given
+        when(userRepository.existsByEmail(createRequest.getEmail())).thenReturn(false);
+        when(userRepository.save(any(User.class))).thenReturn(testUser);
 
-        User result = userService.createUser("Alice", "alice@example.com", 25);
+        // When
+        UserDto result = userService.createUser(createRequest);
 
-        assertThat(result).isEqualTo(sampleUser);
-        verify(userDao).save(any(User.class));
+        // Then
+        assertThat(result).isNotNull();
+        assertThat(result.getId()).isEqualTo(1L);
+        assertThat(result.getName()).isEqualTo("John Doe");
+        assertThat(result.getEmail()).isEqualTo("john@example.com");
+        assertThat(result.getAge()).isEqualTo(25);
+
+        verify(userRepository).existsByEmail(createRequest.getEmail());
+        verify(userRepository).save(any(User.class));
     }
 
     @Test
-    void createUser_throwsExceptionOnInvalidData() {
-        assertThatThrownBy(() -> userService.createUser("", "mail", 10))
+    void createUser_EmailAlreadyExists_ThrowsException() {
+        // Given
+        when(userRepository.existsByEmail(createRequest.getEmail())).thenReturn(true);
+
+        // When & Then
+        assertThatThrownBy(() -> userService.createUser(createRequest))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Name");
+                .hasMessage("User with this email already exists");
 
-        assertThatThrownBy(() -> userService.createUser("Bob", "", 10))
+        verify(userRepository).existsByEmail(createRequest.getEmail());
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void getUser_UserExists_ReturnsUser() {
+        // Given
+        when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
+
+        // When
+        Optional<UserDto> result = userService.getUser(1L);
+
+        // Then
+        assertThat(result).isPresent();
+        assertThat(result.get().getId()).isEqualTo(1L);
+        assertThat(result.get().getName()).isEqualTo("John Doe");
+
+        verify(userRepository).findById(1L);
+    }
+
+    @Test
+    void getUser_UserNotExists_ReturnsEmpty() {
+        // Given
+        when(userRepository.findById(1L)).thenReturn(Optional.empty());
+
+        // When
+        Optional<UserDto> result = userService.getUser(1L);
+
+        // Then
+        assertThat(result).isEmpty();
+
+        verify(userRepository).findById(1L);
+    }
+
+    @Test
+    void getAllUsers_ReturnsAllUsers() {
+        // Given
+        User user2 = new User();
+        user2.setId(2L);
+        user2.setName("Jane Doe");
+        user2.setEmail("jane@example.com");
+        user2.setAge(30);
+        user2.setCreatedAt(LocalDateTime.now());
+
+        List<User> users = Arrays.asList(testUser, user2);
+        when(userRepository.findAll()).thenReturn(users);
+
+        // When
+        List<UserDto> result = userService.getAllUsers();
+
+        // Then
+        assertThat(result).hasSize(2);
+        assertThat(result.get(0).getId()).isEqualTo(1L);
+        assertThat(result.get(1).getId()).isEqualTo(2L);
+
+        verify(userRepository).findAll();
+    }
+
+    @Test
+    void updateUser_UserExists_Success() {
+        // Given
+        when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
+        when(userRepository.existsByEmail(updateRequest.getEmail())).thenReturn(false);
+        when(userRepository.save(any(User.class))).thenReturn(testUser);
+
+        // When
+        UserDto result = userService.updateUser(1L, updateRequest);
+
+        // Then
+        assertThat(result).isNotNull();
+        assertThat(result.getId()).isEqualTo(1L);
+
+        verify(userRepository).findById(1L);
+        verify(userRepository).existsByEmail(updateRequest.getEmail());
+        verify(userRepository).save(any(User.class));
+    }
+
+    @Test
+    void updateUser_UserNotExists_ThrowsException() {
+        // Given
+        when(userRepository.findById(1L)).thenReturn(Optional.empty());
+
+        // When & Then
+        assertThatThrownBy(() -> userService.updateUser(1L, updateRequest))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Email");
+                .hasMessage("User not found with id: 1");
 
-        assertThatThrownBy(() -> userService.createUser("Bob", "bob@mail.com", -5))
+        verify(userRepository).findById(1L);
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void updateUser_EmailAlreadyExists_ThrowsException() {
+        // Given
+        when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
+        when(userRepository.existsByEmail(updateRequest.getEmail())).thenReturn(true);
+
+        // When & Then
+        assertThatThrownBy(() -> userService.updateUser(1L, updateRequest))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Age");
+                .hasMessage("User with this email already exists");
+
+        verify(userRepository).findById(1L);
+        verify(userRepository).existsByEmail(updateRequest.getEmail());
+        verify(userRepository, never()).save(any(User.class));
     }
 
     @Test
-    void getUser_returnsUserIfExists() {
-        when(userDao.findById(1L)).thenReturn(Optional.of(sampleUser));
+    void updateUser_SameEmail_Success() {
+        // Given
+        updateRequest.setEmail("john@example.com"); // Same email as existing user
+        when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
+        when(userRepository.save(any(User.class))).thenReturn(testUser);
 
-        Optional<User> result = userService.getUser(1L);
+        // When
+        UserDto result = userService.updateUser(1L, updateRequest);
 
-        assertThat(result).isPresent().contains(sampleUser);
-        verify(userDao).findById(1L);
+        // Then
+        assertThat(result).isNotNull();
+        assertThat(result.getId()).isEqualTo(1L);
+
+        verify(userRepository).findById(1L);
+        verify(userRepository, never()).existsByEmail(anyString());
+        verify(userRepository).save(any(User.class));
     }
 
     @Test
-    void getAllUsers_returnsList() {
-        when(userDao.findAll()).thenReturn(List.of(sampleUser));
+    void deleteUser_UserExists_ReturnsTrue() {
+        // Given
+        when(userRepository.existsById(1L)).thenReturn(true);
+        doNothing().when(userRepository).deleteById(1L);
 
-        List<User> result = userService.getAllUsers();
+        // When
+        boolean result = userService.deleteUser(1L);
 
-        assertThat(result).containsExactly(sampleUser);
-        verify(userDao).findAll();
+        // Then
+        assertThat(result).isTrue();
+
+        verify(userRepository).existsById(1L);
+        verify(userRepository).deleteById(1L);
     }
 
     @Test
-    void updateUser_updatesAndReturnsUser() {
-        when(userDao.update(sampleUser)).thenReturn(sampleUser);
+    void deleteUser_UserNotExists_ReturnsFalse() {
+        // Given
+        when(userRepository.existsById(1L)).thenReturn(false);
 
-        User result = userService.updateUser(sampleUser);
+        // When
+        boolean result = userService.deleteUser(1L);
 
-        assertThat(result).isEqualTo(sampleUser);
-        verify(userDao).update(sampleUser);
-    }
+        // Then
+        assertThat(result).isFalse();
 
-    @Test
-    void updateUser_throwsIfIdIsNull() {
-        User newUser = new User("New", "new@mail.com", 20);
-        newUser.setId(null);
-
-        assertThatThrownBy(() -> userService.updateUser(newUser))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("id");
-    }
-
-    @Test
-    void deleteUser_deletesById() {
-        when(userDao.delete(1L)).thenReturn(true);
-
-        boolean deleted = userService.deleteUser(1L);
-
-        assertThat(deleted).isTrue();
-        verify(userDao).delete(1L);
+        verify(userRepository).existsById(1L);
+        verify(userRepository, never()).deleteById(anyLong());
     }
 }
-
